@@ -160,7 +160,7 @@
       const publication = sortEvents(project.events).findLast(event => event.type === 'published');
       // A year sort key is intentionally not turned into a fabricated milestone date.
       const newest = summary.complete
-        ? publication?.date || (project.publicationYear ? `${project.publicationYear}-00-00` : summary.statusAsOf)
+        ? publication?.date || (project.publicationYear ? `${project.publicationYear}-${project.issueMonth || '00'}-00` : summary.statusAsOf)
         : summary.statusAsOf || [summary.latestEvent?.date || '', records.at(-1)?.date || ''].sort().at(-1);
       return { project, index, rank, newest };
     });
@@ -460,8 +460,9 @@
       });
     }
     const publicationYear = input.publicationYear == null ? null : input.publicationYear;
-    if (publicationYear !== null && (!Number.isInteger(publicationYear) || publicationYear < 1000 || publicationYear > Number(asOf.slice(0, 4)))) {
-      errors.push(`publicationYear must be an integer from 1000 through ${asOf.slice(0, 4)}, or null.`);
+    const issueMonth = stringField(input, 'issueMonth', false, 2);
+    if (issueMonth && (!publicationYear || !/^(0[1-9]|1[0-2])$/.test(issueMonth))) {
+      errors.push('issueMonth requires a citation year and a two-digit month from 01 to 12.');
     }
     if (input.focus != null && typeof input.focus !== 'boolean') errors.push('focus must be true or false.');
     const events = [];
@@ -486,6 +487,12 @@
     const initialized = events.find(event => event.type === 'initialized');
     if (initialized && events.some(event => event.date < initialized.date)) errors.push('A milestone occurs before initialization. Correct the dates or remove initialization.');
     const published = events.find(event => event.type === 'published');
+    // A paper published online this year can be assigned to next year's issue.
+    // Only a validated, non-future publication event permits that citation year.
+    const maxYear = Number(asOf.slice(0, 4)) + (published ? 1 : 0);
+    if (publicationYear !== null && (!Number.isInteger(publicationYear) || publicationYear < 1000 || publicationYear > maxYear)) {
+      errors.push(`publicationYear must be an integer from 1000 through ${maxYear}, or null.`);
+    }
     if (published && events.some(event => event.date > published.date)) errors.push('A milestone occurs after publication. Correct the dates or remove publication.');
     if (submissionState === 'not_submitted' && hasSubmissionEvidence({ publicationYear, currentStatus, statusAsOf }, asOf, events)) {
       errors.push('submissionState not_submitted conflicts with recorded submission, editorial, review, acceptance, or publication evidence.');
@@ -514,7 +521,7 @@
     errors.push(...related.errors);
     return { valid: errors.length === 0, errors, value: errors.length ? null : {
       id, title, shortName, journal, focus: input.focus === true, notes, authorship, authors,
-      publicationYear, doi, sourceUrl, sourceNote, volume, issue, pages, articleNumber, publisher,
+      publicationYear, ...(issueMonth ? {issueMonth} : {}), doi, sourceUrl, sourceNote, volume, issue, pages, articleNumber, publisher,
       publicationUrl, metadataSource, metadataVerifiedOn, currentStatus, statusLabel, statusAsOf, statusNote,
       manuscriptId, projectKind, publicationType, relatedPublications: related.records,
       submissionState, records: sortEvents(records), events: sortEvents(events)

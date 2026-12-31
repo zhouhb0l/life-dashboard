@@ -4,8 +4,8 @@
     "name": "Hangbo Zhou",
     "orcid": "0000-0001-8558-1999"
   },
-  "verifiedOn": "2026-10-30",
-  "sourceNote": "31 local published article PDFs plus one additional published article verified from existing publisher metadata. Two thesis PDFs excluded. First/coauthor classification follows printed author order; explicit equal contributions noted. No initialization, draft or reviewer-return dates invented. Citation/issue year retained separately from exact first-online date.",
+  "verifiedOn": "2026-12-31",
+  "sourceNote": "Three publisher records added on 31 December 2026. The October 2026 source set is described below.\n31 local published article PDFs plus one additional published article verified from existing publisher metadata. Two thesis PDFs excluded. First/coauthor classification follows printed author order; explicit equal contributions noted. No initialization, draft or reviewer-return dates invented. Citation/issue year retained separately from exact first-online date.",
   "sourceFolder": "[local path removed]",
   "excluded": [
     {
@@ -18,6 +18,107 @@
     }
   ],
   "publications": [
+    {
+      "id": "recessed-contact",
+      "title": "Defect-tolerant carrier injection in MoS₂ enabled by double-sided recessed Ti contacts",
+      "authors": [
+        "Hangbo Zhou",
+        "ZhiGen Yu",
+        "Yong-Wei Zhang"
+      ],
+      "publicationYear": 2026,
+      "doi": "10.1038/s41699-026-00751-9",
+      "journal": "npj 2D Materials and Applications",
+      "sourceUrl": "https://doi.org/10.1038/s41699-026-00751-9",
+      "sourceNote": "The article in press appeared on 6 November. The publisher released the final version on 30 December 2026 in volume 10, article 180.",
+      "authorship": "first",
+      "volume": "10",
+      "issue": "",
+      "pages": "",
+      "articleNumber": "180",
+      "publisher": "Springer Science and Business Media LLC",
+      "publicationUrl": "https://link.springer.com/article/10.1038/s41699-026-00751-9",
+      "metadataSource": "https://api.crossref.org/works/10.1038/s41699-026-00751-9",
+      "metadataVerifiedOn": "2026-12-31",
+      "events": [
+        {
+          "id": "recessed-contact-published-2026-12-30",
+          "type": "published",
+          "date": "2026-12-30",
+          "note": "Version of record published online.",
+          "journal": "npj 2D Materials and Applications"
+        }
+      ],
+      "journalReference": "npj 2D Materials and Applications 10, Article 180 (2026)",
+      "citationText": "Hangbo Zhou, ZhiGen Yu, Yong-Wei Zhang. Defect-tolerant carrier injection in MoS₂ enabled by double-sided recessed Ti contacts. npj 2D Materials and Applications 10, Article 180 (2026). https://doi.org/10.1038/s41699-026-00751-9",
+      "metadataSourceNote": "The article in press appeared on 6 November. The publisher released the final version on 30 December 2026 in volume 10, article 180."
+    },
+    {
+      "id": "interlayer-sliding-graphene-hbn",
+      "title": "Interlayer Sliding Induced Thermal Conductance Oscillation in Van Der Waals Contact Graphene/h-BN Heterostructures",
+      "authors": [
+        "Lin Wan",
+        "Hong-Ze Luo",
+        "Yu-Jia Zeng",
+        "Hangbo Zhou",
+        "Wu-Xing Zhou"
+      ],
+      "publicationYear": 2027,
+      "doi": "10.1088/0256-307X/44/1/010701",
+      "journal": "Chinese Physics Letters",
+      "sourceUrl": "https://doi.org/10.1088/0256-307X/44/1/010701",
+      "sourceNote": "Published online on 14 December 2026 in the January 2027 issue. Use 2027 in citations.",
+      "authorship": "coauthor",
+      "volume": "44",
+      "issue": "1",
+      "pages": "",
+      "articleNumber": "010701",
+      "publisher": "IOP Publishing",
+      "publicationUrl": "https://iopscience.iop.org/article/10.1088/0256-307X/44/1/010701",
+      "metadataSource": "https://api.crossref.org/works/10.1088/0256-307X/44/1/010701",
+      "metadataVerifiedOn": "2026-12-31",
+      "events": [
+        {
+          "id": "interlayer-sliding-graphene-hbn-published-2026-12-14",
+          "type": "published",
+          "date": "2026-12-14",
+          "note": "Version of record published online.",
+          "journal": "Chinese Physics Letters"
+        }
+      ],
+      "journalReference": "Chinese Physics Letters 44(1), Article 010701 (2027)",
+      "citationText": "Lin Wan, Hong-Ze Luo, Yu-Jia Zeng, Hangbo Zhou, Wu-Xing Zhou. Interlayer Sliding Induced Thermal Conductance Oscillation in Van Der Waals Contact Graphene/h-BN Heterostructures. Chinese Physics Letters 44(1), Article 010701 (2027). https://doi.org/10.1088/0256-307X/44/1/010701",
+      "metadataSourceNote": "Published online on 14 December 2026 in the January 2027 issue. Use 2027 in citations."
+    },
+    {
+      "id": "tan-thermal",
+      "title": "Vacancy-induced carrier rebalancing and phonon filtering in metallic θ-TaN",
+      "authors": [
+        "Jian Zhang",
+        "Hangbo Zhou",
+        "Gang Zhang",
+        "Yong-Wei Zhang"
+      ],
+      "publicationYear": 2026,
+      "issueMonth": "12",
+      "doi": "10.1016/j.mtphys.2026.102310",
+      "journal": "Materials Today Physics",
+      "sourceUrl": "https://doi.org/10.1016/j.mtphys.2026.102310",
+      "sourceNote": "Published in the December 2026 issue. The exact online publication date is unconfirmed.",
+      "authorship": "coauthor",
+      "volume": "69",
+      "issue": "",
+      "pages": "",
+      "articleNumber": "102310",
+      "publisher": "Elsevier BV",
+      "publicationUrl": "https://www.sciencedirect.com/science/article/pii/S2542529326003019",
+      "metadataSource": "https://api.crossref.org/works/10.1016/j.mtphys.2026.102310",
+      "metadataVerifiedOn": "2026-12-31",
+      "events": [],
+      "journalReference": "Materials Today Physics 69, Article 102310 (2026)",
+      "citationText": "Jian Zhang, Hangbo Zhou, Gang Zhang, Yong-Wei Zhang. Vacancy-induced carrier rebalancing and phonon filtering in metallic θ-TaN. Materials Today Physics 69, Article 102310 (2026). https://doi.org/10.1016/j.mtphys.2026.102310",
+      "metadataSourceNote": "Published in the December 2026 issue. The exact online publication date is unconfirmed."
+    },
     {
       "id": "pub-10-1021-acs-nanolett-6c03959",
       "title": "Nonlocal Electrostatic Origin of Schottky-Barrier Variability in 2D Contacts",

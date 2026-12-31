@@ -16,6 +16,7 @@
   let demoProjects = clone(M.DEMO_PROJECTS), filter = 'all', roleFilter = 'all', editing = null, parsed = null, imported = null;
   let customWindow = null, latestBounds = null;
   let viewingPublication = null;
+  let showAllFocus = false;
   let toastTimer, storageWorks = true, recovery = null, priorMemory = null, unreadableCurrent = false;
 
   try {
@@ -57,6 +58,20 @@
     return new Intl.DateTimeFormat('en-GB', {day:'numeric',month:'short',year:'numeric',timeZone:'UTC',...options}).format(new Date(M.dateToDay(date) * 86400000));
   }
   function working(summary) { return !['review','complete','unscheduled'].includes(summary.phase) && summary.statusType !== 'proofread'; }
+  function drafting({project,summary}) {
+    return summary.phase === 'preparation' && project.projectKind !== 'book' && summary.submissionState === 'not_submitted';
+  }
+  function issueLabel(project) {
+    if (!project.issueMonth) return String(project.publicationYear || '');
+    return dateLabel(project.publicationYear + '-' + project.issueMonth + '-01', {day:undefined,month:'long'});
+  }
+  function publicationLabel(project) {
+    const online = project.events.find(event => event.type === 'published')?.date;
+    if (online && project.publicationYear && Number(online.slice(0,4)) !== project.publicationYear) {
+      return 'Online ' + dateLabel(online) + ' · ' + project.publicationYear + ' issue';
+    }
+    return online ? dateLabel(online) : issueLabel(project) || 'Published';
+  }
   function showDialog(id) { $(id).showModal(); }
   function closeDialog(id) { $(id).close(); }
   const roleLabel = role => ({first:'First author',coauthor:'Co-author',unknown:'Authorship not set'}[role] || 'Authorship not set');
@@ -107,7 +122,7 @@
       const retainedEvents=existing.events.filter(event=>!corrections.some(item=>event.id===item.id&&event.type===item.type&&event.date===item.date&&typeof item.expectedNote==='string'&&(event.note||'')===item.expectedNote&&(event.journal||'')===item.expectedJournal));
       const merged={...existing};
       if(source.shortName && existing.title===source.shortName)merged.title=source.title;
-      for(const key of ['journal','doi','sourceUrl','sourceNote','publicationYear','shortName','volume','issue','pages','articleNumber','publisher','publicationUrl','metadataSource','metadataVerifiedOn','publicationType']) if(!merged[key] && source[key])merged[key]=source[key];
+      for(const key of ['journal','doi','sourceUrl','sourceNote','publicationYear','issueMonth','shortName','volume','issue','pages','articleNumber','publisher','publicationUrl','metadataSource','metadataVerifiedOn','publicationType']) if(!merged[key] && source[key])merged[key]=source[key];
       merged.relatedPublications=clone(existing.relatedPublications||[]);
       for(const item of source.relatedPublications||[]){
         const urls=[item.publicationUrl,item.sourceUrl].map(webKey).filter(Boolean);
@@ -123,8 +138,12 @@
       const updateCurrent=previousCurrentRevision!==currentRevision&&(window.PAPER_TRACKER_CURRENT_UPDATE_IDS||[]).includes(source.id);
       if(updateCurrent){
         for(const key of ['title','journal','authorship','authors','manuscriptId','projectKind','submissionState'])if(source[key] && (!(Array.isArray(source[key]))||source[key].length))merged[key]=clone(source[key]);
-        if(['recessed-contact','tan-thermal','non-gaussian-bounds','phonon-susceptibility'].includes(source.id)&&source.sourceNote&&existing.sourceNote!==source.sourceNote&&!existing.sourceNote?.startsWith(source.sourceNote))merged.sourceNote=source.sourceNote+(existing.sourceNote?'\n\nEarlier notes (superseded where corrected above):\n'+existing.sourceNote:'');
-        if(!merged.notes&&source.notes)merged.notes=source.notes;
+        if(source.sourceNote && !existing.sourceNote?.startsWith(source.sourceNote)) {
+          const oldDefault=source.id==='phonon-susceptibility' && existing.sourceNote==='User-supplied ScholarOne submission confirmations: initial submission 31 July 2026; revised submission 27 October 2026; under review.';
+          merged.sourceNote=source.sourceNote+(existing.sourceNote && !oldDefault?'\n\nEarlier notes\n'+existing.sourceNote:'');
+        }
+        const previousDefault=['Await the journal decision.','Check production and proofs.','Continue writing.'];
+        if(!existing.notes || (previousDefault.includes(existing.notes) && existing.statusAsOf<=source.statusAsOf)) merged.notes=source.notes;
         if(!existing.statusAsOf || source.statusAsOf>=existing.statusAsOf){for(const key of ['currentStatus','statusLabel','statusAsOf','statusNote'])merged[key]=source[key];}
       }
       const recordIds=new Set((existing.records||[]).map(record=>record.id));
@@ -151,7 +170,7 @@
     remember();workspace=next.value;const saved=save();
     if(saved&&!conflicts.length){try{localStorage.setItem(KEY+'.source-revision',revision);localStorage.setItem(KEY+'.current-source-revision',currentRevision);}catch(_){}}
     if(conflicts.length)notify(`Conflicting imported records need review for: ${conflicts.join(', ')}. Existing history was kept.`);
-    else if(added)notify(`${added} project records added. Current statuses and source details were updated; existing edits were preserved.`);
+    else if(added)notify(`${added} projects added. Your local notes and milestones are saved.`);
   }
 
   function render() {
@@ -167,9 +186,17 @@
       ['◷','In journal review',summaries.filter(item => item.summary.phase === 'review').length,'Waiting for the next decision'],
       ['✓','Published',summaries.filter(item => item.summary.complete).length,'From idea to publication']
     ].map(([icon,label,value,note]) => `<div class="stat-card"><span class="stat-icon" aria-hidden="true">${icon}</span><p class="stat-label">${label}</p><strong class="stat-value">${value.toString().padStart(2,'0')}</strong><p class="stat-note">${note}</p></div>`).join('');
-    const focus = summaries.filter(({project,summary}) => project.focus || working(summary)).sort((a,b) => Number(b.project.focus)-Number(a.project.focus));
+    const focusRank = ({project,summary}) => project.focus ? 0 : summary.phase === 'production' ? 1 : summary.phase === 'response' ? 2 : 3;
+    const focus = summaries.filter(({project,summary}) => project.focus || working(summary))
+      .sort((a,b) => focusRank(a)-focusRank(b) || b.summary.statusAsOf.localeCompare(a.summary.statusAsOf));
+    const limit = Math.max(6,focus.filter(item => item.project.focus).length);
+    const shown = showAllFocus ? focus : focus.slice(0,limit);
+    $('focus-toggle').hidden = focus.length <= limit;
+    $('focus-toggle').textContent = showAllFocus ? 'Show fewer projects' : 'Show all ' + focus.length + ' projects';
+    $('focus-toggle').setAttribute('aria-expanded',String(showAllFocus));
+    $('drafting').textContent = 'Drafting · ' + summaries.filter(drafting).length;
     $('focus-count').textContent = `${focus.length} ${focus.length === 1 ? 'project' : 'projects'}`;
-    $('focus-list').innerHTML = focus.length ? focus.map(({project,summary}) => `<button type="button" class="focus-card" data-edit="${escape(project.id)}"><span class="focus-meta"><span class="pill phase-${summary.phase}">${escape(summary.stage)}</span>${project.focus ? '<span class="focus-star" aria-label="Pinned">★</span>' : ''}</span><strong class="focus-title">${escape(project.shortName || project.title)}</strong><span class="focus-action">${escape(project.notes || summary.nextAction)}</span><span class="focus-footer"><span>${summary.submissionState==='not_submitted' ? '' : summary.statusUndated ? 'Stage start date not recorded' : summary.latestEvent ? `${summary.elapsedDays} ${summary.elapsedDays===1?'day':'days'} in this stage` : summary.complete ? 'Published' : 'Add dates to begin'}</span>${rolePill(project)}<span aria-hidden="true">↗</span></span></button>`).join('') : '<div class="empty-state"><span class="empty-symbol" aria-hidden="true">◎</span><div><strong>Your next step starts here.</strong><p class="empty-copy">Add milestone dates to a paper. Active work will appear here automatically, or pin any paper yourself.</p></div></div>';
+    $('focus-list').innerHTML = focus.length ? shown.map(({project,summary}) => `<button type="button" class="focus-card" data-edit="${escape(project.id)}"><span class="focus-meta"><span class="pill phase-${summary.phase}">${escape(summary.stage)}</span>${project.focus ? '<span class="focus-star" aria-label="Pinned">★</span>' : ''}</span><strong class="focus-title">${escape(project.shortName || project.title)}</strong><span class="focus-action">${escape(project.notes || summary.nextAction)}</span><span class="focus-footer"><span>${summary.statusAsOf && (summary.submissionState==='not_submitted' || summary.statusUndated) ? 'Updated '+dateLabel(summary.statusAsOf) : summary.statusUndated ? 'Stage start date not recorded' : summary.latestEvent ? `${summary.elapsedDays} ${summary.elapsedDays===1?'day':'days'} in this stage` : summary.complete ? 'Published' : 'Add dates to begin'}</span>${rolePill(project)}<span aria-hidden="true">↗</span></span></button>`).join('') : '<div class="empty-state"><span class="empty-symbol" aria-hidden="true">◎</span><div><strong>Your next step starts here.</strong><p class="empty-copy">Add milestone dates to a paper. Active work will appear here automatically, or pin any paper yourself.</p></div></div>';
     renderTimeline(summaries);
     renderScholarAudit();
     renderPublications();
@@ -181,9 +208,9 @@
     const query=$('search').value.trim().toLowerCase();
     const byId=new Map(summaries.map(item=>[item.project.id,item]));
     const selected=M.sortProjects(summaries.map(item=>item.project),today).map(project=>byId.get(project.id)).filter(({project,summary})=>
-      (!query || `${project.title} ${project.journal} ${project.notes} ${(project.authors||[]).join(' ')}`.toLowerCase().includes(query)) &&
+      (!query || `${project.title} ${project.shortName} ${summary.stage} ${project.journal} ${project.notes} ${(project.authors||[]).join(' ')}`.toLowerCase().includes(query)) &&
       (roleFilter==='all' || (project.authorship||'unknown')===roleFilter) &&
-      (filter==='all' || (filter==='working' && working(summary)) || (filter==='review' && summary.phase==='review') || (filter==='published' && summary.complete)));
+      (filter==='all' || (filter==='working' && working(summary)) || (filter==='drafting' && drafting({project,summary})) || (filter==='review' && summary.phase==='review') || (filter==='published' && summary.complete)));
     const range=$('date-range').value;
     const bounds=range==='custom' && customWindow ? customWindow : M.timelineBounds(selected.map(item=>item.project),today,range==='custom'?'auto':range);
     latestBounds=bounds;
@@ -243,17 +270,23 @@
       const yearOnly=summary.complete&&project.publicationYear&&!project.events.some(event=>event.type==='published');
       let yearMarker='';
       if(yearOnly){
-        const from=M.dateToDay(`${project.publicationYear}-01-01`),to=M.dateToDay(`${project.publicationYear}-12-31`);
-        if(to>=start&&from<=bounds.endDay)yearMarker=`<button class="year-marker" type="button" data-edit="${escape(project.id)}" style="left:${pct(Math.max(from,start))}%;width:${Math.max(.8,pct(Math.min(to,bounds.endDay,now))-pct(Math.max(from,start)))}%" title="Published ${project.publicationYear}; exact date unknown. This band is date uncertainty, not duration.">${project.publicationYear} · year only</button>`;
+        const month=project.issueMonth;
+        const from=M.dateToDay(project.publicationYear+'-'+(month||'01')+'-01');
+        const to=month ? Date.UTC(project.publicationYear,Number(month),0)/86400000 : M.dateToDay(project.publicationYear+'-12-31');
+        if(to>=start&&from<=bounds.endDay)yearMarker=`<button class="year-marker" type="button" data-edit="${escape(project.id)}" style="left:${pct(Math.max(from,start))}%;width:${Math.max(.8,pct(Math.min(to,bounds.endDay,now))-pct(Math.max(from,start)))}%" title="Published ${issueLabel(project)}. Exact date unknown.">${issueLabel(project)} · ${month?'month':'year'} only</button>`;
       }
-      const info=summary.complete?`Published · ${summary.latestEvent?.type==='published'?dateLabel(summary.latestEvent.date):project.publicationYear||'date not recorded'}`:summary.statusUndated?summary.stage:summary.latestEvent?`${summary.stage} · ${summary.elapsedDays}d`:'Dates not entered';
+      const latestRecord=project.records?.at(-1);
+      const info = summary.complete ? 'Published · ' + publicationLabel(project)
+        : summary.statusUndated ? summary.stage + ' · ' + dateLabel(summary.statusAsOf)
+        : summary.latestEvent ? summary.stage + ' · ' + summary.elapsedDays + 'd'
+        : latestRecord ? latestRecord.label + ' · ' + dateLabel(latestRecord.date) : 'Dates not entered';
       const hasIntervals=project.events.some(event=>event.type!=='published');
       const reviewKnown=periods.some(period=>period.phase==='review');
       const responseKnown=periods.some(period=>period.phase==='response');
       const metrics=hasIntervals?`<span class="project-duration" title="${unseparatedResponse?'The reviewer-decision date is unknown, so the combined journal and response time includes author work.':'A dash means that period’s dates are not recorded.'}">${unseparatedResponse?'Journal + response':'Journal'} ${reviewKnown?summary.reviewDays+'d':'—'}${unseparatedResponse?'':` <span>·</span> Response ${responseKnown?summary.responseDays+'d':'—'}`}${summary.submissionCount>1?` <span>·</span> ${summary.submissionCount} submissions`:''}${summary.transferCount?` <span>·</span> ${summary.transferCount} transfer${summary.transferCount===1?'':'s'}`:''}</span>`:'';
       const preparationMeasured=periods.some(period=>period.phase==='preparation');
       const earlyMetrics=preparationMeasured?`<span class="project-duration">Manuscript preparation ${summary.preparationDays}d</span>`:'';
-      const preparationIndicator=!preparationMeasured&&(project.events.length||project.records?.length||project.currentStatus||summary.complete)?'<span class="preparation-indicator" title="Preparation dates are not recorded, so this color identifies the stage without showing a duration." aria-label="Manuscript preparation; dates are not recorded">Manuscript preparation</span>':'';
+      const preparationIndicator=!preparationMeasured&&(project.events.length||project.currentStatus||summary.complete)?'<span class="preparation-indicator" title="Preparation dates are not recorded, so this color identifies the stage without showing a duration." aria-label="Manuscript preparation; dates are not recorded">Manuscript preparation</span>':'';
       const firstSubmission=journey.find(item=>item.type==='submitted')?.event?.date;
       const evidenceEnd=firstSubmission || (summary.phase==='preparation'&&summary.statusAsOf?summary.statusAsOf:'');
       const evidenceStart=evidenceEnd?M.sortEvents(project.records||[]).find(record=>record.date<=evidenceEnd)?.date:'';
@@ -282,21 +315,36 @@
     const box=$('scholar-audit'),audit=window.PAPER_TRACKER_SCHOLAR_AUDIT;
     box.hidden=!audit?.entries?.length;if(box.hidden)return;
     const labels={already_present:'Already tracked',added:'Added',related:'Companion notice',duplicate:'Duplicate',preprint:'Preprint',misattributed:'Flagged metadata',book_container:'Book volume',thesis:'Thesis',supplement:'Supplement'};
-    box.innerHTML=`<summary>Google Scholar checked · ${audit.entries.length} entries · ${audit.summary.added} missing works added</summary><p class="scholar-audit-summary">The supplied library contains ${audit.summary.journalArticles} journal articles and ${audit.summary.bookChapters} authored book chapter, each with a unique DOI. The correction and cover feature remain linked to their parent papers. The table records the decision for every Scholar entry. Citation years and first-online dates may differ.</p><div class="scholar-audit-scroll" tabindex="0" role="region" aria-label="All Google Scholar comparison decisions"><table class="scholar-audit-table"><thead><tr><th scope="col">Decision</th><th scope="col">Scholar entry</th><th scope="col">What was checked</th></tr></thead><tbody>${audit.entries.map(row=>{
+    box.innerHTML=`<summary>Google Scholar checked · ${audit.entries.length} entries · ${audit.summary.added} missing works added</summary><p class="scholar-audit-summary">The October 2026 audit covered ${audit.summary.journalArticles} journal articles and ${audit.summary.bookChapters} authored book chapter, each with a unique DOI. The correction and cover feature remain linked to their parent papers. The table records the decision for every Scholar entry. Citation years and first-online dates may differ.</p><div class="scholar-audit-scroll" tabindex="0" role="region" aria-label="All Google Scholar comparison decisions"><table class="scholar-audit-table"><thead><tr><th scope="col">Decision</th><th scope="col">Scholar entry</th><th scope="col">What was checked</th></tr></thead><tbody>${audit.entries.map(row=>{
       const project=currentProjects().find(item=>row.targetDoi&&doiKey(item.doi)===doiKey(row.targetDoi));
       const sourceUrl=M.publicationLink({sourceUrl:row.verificationUrls?.[0]||''});
       return `<tr><td>${escape(labels[row.status]||row.status)}</td><td>${row.number}. ${escape(row.title)}<br><small>${escape(row.reference)}</small>${project?`<br><button type="button" class="text-link" data-publication="${escape(project.id)}">View tracked work</button>`:''}</td><td>${escape(row.decision)}${sourceUrl?` <a href="${escape(sourceUrl)}" target="_blank" rel="noopener noreferrer">Source ↗</a>`:''}</td></tr>`;
     }).join('')}</tbody></table></div>`;
   }
   function renderPublications(){
-    const published=M.sortProjects(currentProjects(),today).filter(project=>M.summarize(project,today).complete);
+    const ordered=M.sortProjects(currentProjects(),today);
+    const published=ordered.filter(project=>M.summarize(project,today).complete);
     const query=$('publication-search').value.trim().toLowerCase(),role=$('publication-role').value;
-    const visible=published.filter(project=>(role==='all'||(project.authorship||'unknown')===role)&&(!query||`${project.title} ${(project.authors||[]).join(' ')} ${project.journal} ${project.doi} ${(project.relatedPublications||[]).map(item=>`${item.title} ${item.doi} ${(item.authors||[]).join(' ')}`).join(' ')}`.toLowerCase().includes(query)));
-    $('publication-count').textContent=`${visible.length} of ${published.length} works`;
+    const matches=project=>(role==='all'||(project.authorship||'unknown')===role)&&(!query||`${project.title} ${project.shortName || ''} ${project.statusLabel || ''} ${(project.authors||[]).join(' ')} ${project.journal} ${project.doi} ${(project.relatedPublications||[]).map(item=>`${item.title} ${item.doi} ${(item.authors||[]).join(' ')}`).join(' ')}`.toLowerCase().includes(query));
+    const visible=published.filter(matches);
+    const accepted=ordered.filter(project=>M.summarize(project,today).phase==='production' && matches(project));
+    $('accepted-list').hidden=!accepted.length;
+    $('accepted-list').innerHTML=accepted.map(project=>{
+      const date=project.events.find(event=>event.type==='accepted')?.date;
+      const label=date?'Accepted · '+dateLabel(date):'In production';
+      return `<article class="accepted-paper">
+        <div><span class="pill phase-production">${escape(label)}</span>
+          <h3 class="publication-title">${escape(project.title)}</h3>
+          <p class="publication-reference">${escape([project.shortName,project.journal,'Awaiting publication'].filter(Boolean).join(' · '))}</p>
+        </div>
+        <button class="button secondary small" type="button" data-edit="${escape(project.id)}">View progress</button>
+      </article>`;
+    }).join('');
+    $('publication-count').textContent=`${visible.length} of ${published.length} published works`;
     $('publication-library').innerHTML=visible.length?visible.map((project,index)=>{
       const href=M.publicationLink(project),doiHref=publicationDOILink(project);
-      return `<article class="publication-card"><div class="publication-card-header"><span class="publication-number">${String(index+1).padStart(2,'0')} · ${project.publicationYear || project.events.find(event=>event.type==='published')?.date.slice(0,4) || 'Published'}</span>${rolePill(project)}${project.publicationType==='book_chapter'?'<span class="publication-type">Book chapter</span>':''}</div><h3 class="publication-title">${href?`<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(project.title)} <span aria-hidden="true">↗</span></a>`:escape(project.title)}</h3><p class="publication-authors">${escape((project.authors||[]).join(', ') || 'Authors not recorded yet.')}</p><p class="publication-reference">${escape(M.journalReference(project))}</p><div class="publication-card-footer">${project.doi?`<span class="publication-doi">DOI: ${doiHref?`<a href="${escape(doiHref)}" target="_blank" rel="noopener noreferrer">${escape(project.doi)}</a>`:escape(project.doi)}</span>`:'<span class="publication-doi">DOI not recorded</span>'}<div class="publication-actions"><button class="button ghost small" type="button" data-copy-citation="${escape(project.id)}">Copy citation</button><button class="button secondary small" type="button" data-publication="${escape(project.id)}">Details</button>${href?`<a class="button secondary small" href="${escape(href)}" target="_blank" rel="noopener noreferrer">Publication page ↗</a>`:''}</div></div>${relatedPublicationsMarkup(project)}</article>`;
-    }).join(''):'<div class="empty-state"><strong>No matching publications.</strong><p class="empty-copy">Try another title, author, journal, or authorship.</p></div>';
+      return `<article class="publication-card"><div class="publication-card-header"><span class="publication-number">${String(index+1).padStart(2,'0')} · ${escape(publicationLabel(project))}</span>${rolePill(project)}${project.publicationType==='book_chapter'?'<span class="publication-type">Book chapter</span>':''}</div><h3 class="publication-title">${href?`<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(project.title)} <span aria-hidden="true">↗</span></a>`:escape(project.title)}</h3><p class="publication-authors">${escape((project.authors||[]).join(', ') || 'Authors not recorded yet.')}</p><p class="publication-reference">${escape(M.journalReference(project))}</p><div class="publication-card-footer">${project.doi?`<span class="publication-doi">DOI: ${doiHref?`<a href="${escape(doiHref)}" target="_blank" rel="noopener noreferrer">${escape(project.doi)}</a>`:escape(project.doi)}</span>`:'<span class="publication-doi">DOI not recorded</span>'}<div class="publication-actions"><button class="button ghost small" type="button" data-copy-citation="${escape(project.id)}">Copy citation</button><button class="button secondary small" type="button" data-publication="${escape(project.id)}">Details</button>${href?`<a class="button secondary small" href="${escape(href)}" target="_blank" rel="noopener noreferrer">Publication page ↗</a>`:''}</div></div>${relatedPublicationsMarkup(project)}</article>`;
+    }).join(''):accepted.length?'':'<div class="empty-state"><strong>No matching publications.</strong><p class="empty-copy">Try another title, author, journal, or authorship.</p></div>';
   }
   function openPublication(id){
     const project=currentProjects().find(item=>item.id===id);if(!project)return;
@@ -305,7 +353,7 @@
     $('publication-detail-authors').textContent=(project.authors||[]).join(', ') || 'Authors not recorded yet.';
     $('publication-detail-role').innerHTML=rolePill(project);
     const pubDate=M.sortEvents(project.events).findLast(event=>event.type==='published')?.date;
-    const facts=[['Type',project.publicationType==='book_chapter'?'Book chapter':'Journal article'],[project.publicationType==='book_chapter'?'Book':'Journal',project.journal],['Citation year',project.publicationYear],['Volume',project.volume],['Issue',project.issue],['Pages',project.pages],['Article number',project.articleNumber],['Publisher',project.publisher],['Published online',pubDate?dateLabel(pubDate):'Exact date not recorded'],['DOI',project.doi]];
+    const facts=[['Type',project.publicationType==='book_chapter'?'Book chapter':'Journal article'],[project.publicationType==='book_chapter'?'Book':'Journal',project.journal],['Citation year',project.publicationYear],['Issue date',project.issueMonth?issueLabel(project):''],['Volume',project.volume],['Issue',project.issue],['Pages',project.pages],['Article number',project.articleNumber],['Publisher',project.publisher],['Published online',pubDate?dateLabel(pubDate):'Exact date not recorded'],['DOI',project.doi]];
     $('publication-facts').innerHTML=facts.filter(([,value])=>value).map(([label,value])=>`<div><dt>${label}</dt><dd>${label==='DOI'&&publicationDOILink(project)?`<a href="${escape(publicationDOILink(project))}" target="_blank" rel="noopener noreferrer">${escape(value)}</a>`:escape(value)}</dd></div>`).join('');
     $('publication-citation').value=M.formatReference(project);
     $('publication-detail-related').innerHTML=relatedPublicationsMarkup(project);
@@ -362,7 +410,7 @@
     $('project-kind').value=editing.projectKind||'paper';
     $('project-authorship').value = editing.authorship || 'unknown';
     $('publication-year').value = editing.publicationYear || '';
-    $('publication-year').max = today.slice(0,4);
+    $('publication-year').max = Number(today.slice(0,4))+1;
     $('publication-doi').value = editing.doi || '';
     $('publication-authors').value = (editing.authors || []).join('\n');
     $('publication-source').value = hideLocalPaths(editing.sourceUrl || '');
@@ -426,6 +474,20 @@
     }
     if (event.target.closest('.remove-event')) { event.target.closest('.event-row').remove(); updateEditorSummary(); }
   });
+  $('focus-toggle').addEventListener('click', () => {
+    showAllFocus = !showAllFocus;
+    render();
+    if (!showAllFocus) $('focus-section').scrollIntoView({block:'start'});
+  });
+  function showDrafts() {
+    if (location.hash !== '#drafting') return;
+    $('search').value = '';
+    if (roleFilter !== 'all') document.querySelector('[data-role="all"]').click();
+    $('drafting').click();
+    $('timeline').parentElement.scrollTop = 0;
+  }
+  window.addEventListener('hashchange', showDrafts);
+  $('view-drafts').addEventListener('click', showDrafts);
   $('new-project').addEventListener('click', () => { if (demo) {demo=false;render();} openEditor(null); });
   $('add-event').addEventListener('click', () => {
     const events = M.sortEvents(readEvents());
@@ -452,7 +514,7 @@
   $('project-form').addEventListener('submit', event => {
     event.preventDefault();
     if ($('timeline-text').value.trim()) { $('project-error').textContent='You have pasted timeline text that has not been added. Preview and append it, or clear the text before saving.';return; }
-    const checked = M.validateProject({...editing,title:$('project-title').value,shortName:$('project-short-name').value,journal:$('project-journal').value,authorship:$('project-authorship').value,currentStatus:$('project-current-status').value,statusAsOf:$('project-current-status').value?$('project-status-date').value:'',statusLabel:$('project-status-label').value,statusNote:preserveHidden($('project-status-note').value,editing.statusNote),manuscriptId:$('project-manuscript-id').value,submissionState:$('project-submission-state').value,projectKind:$('project-kind').value,publicationYear:$('publication-year').value?Number($('publication-year').value):null,doi:$('publication-doi').value,authors:$('publication-authors').value.split('\n').map(name=>name.trim()).filter(Boolean),sourceUrl:preserveHidden($('publication-source').value,editing.sourceUrl),sourceNote:preserveHidden($('publication-source-note').value,editing.sourceNote),focus:$('project-focus').checked,notes:preserveHidden($('project-notes').value,editing.notes),events:readEvents()},{today});
+    const checked = M.validateProject({...editing,title:$('project-title').value,shortName:$('project-short-name').value,journal:$('project-journal').value,authorship:$('project-authorship').value,currentStatus:$('project-current-status').value,statusAsOf:$('project-current-status').value?$('project-status-date').value:'',statusLabel:$('project-status-label').value,statusNote:preserveHidden($('project-status-note').value,editing.statusNote),manuscriptId:$('project-manuscript-id').value,submissionState:$('project-submission-state').value,projectKind:$('project-kind').value,issueMonth:Number($('publication-year').value)===editing.publicationYear?editing.issueMonth:'',publicationYear:$('publication-year').value?Number($('publication-year').value):null,doi:$('publication-doi').value,authors:$('publication-authors').value.split('\n').map(name=>name.trim()).filter(Boolean),sourceUrl:preserveHidden($('publication-source').value,editing.sourceUrl),sourceNote:preserveHidden($('publication-source-note').value,editing.sourceNote),focus:$('project-focus').checked,notes:preserveHidden($('project-notes').value,editing.notes),events:readEvents()},{today});
     if (!checked.valid) {$('project-error').textContent=checked.errors.join(' ');return;}
     const projects = currentProjects(), index = projects.findIndex(item => item.id===checked.value.id);
     if (index<0 && projects.length>=500) {$('project-error').textContent='This workspace supports up to 500 papers. Export a backup before starting another workspace.';return;}
@@ -537,7 +599,8 @@
   });
   setInterval(() => {const next=M.today();if(next!==today){today=next;render();}},60000);
   syncProjectFile();
-  render();
+  if (location.hash === '#drafting') showDrafts();
+  else render();
   if(!storageWorks)notify('Browser storage is unavailable. Export a backup to keep changes.');
   if(recovery){
     const button=document.createElement('button');button.type='button';button.className='button secondary';button.textContent='Download unreadable saved data';button.addEventListener('click',()=>exportJSON(recovery,'paper-progress-recovery.json'));$('data-dialog').querySelector('.data-actions').append(button);

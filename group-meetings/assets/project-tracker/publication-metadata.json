@@ -1,8 +1,125 @@
 {
   "version": 1,
   "source": "Publisher-deposited Crossref REST API metadata",
-  "verifiedOn": "2026-10-30",
+  "verifiedOn": "2026-12-31",
   "records": [
+    {
+      "doi": "10.1038/s41699-026-00751-9",
+      "title": "Defect-tolerant carrier injection in MoS2 enabled by double-sided recessed Ti contacts",
+      "journal": "npj 2D Materials and Applications",
+      "volume": "10",
+      "issue": "",
+      "pages": "",
+      "articleNumber": "180",
+      "publisher": "Springer Science and Business Media LLC",
+      "publicationUrl": "https://link.springer.com/article/10.1038/s41699-026-00751-9",
+      "crossrefUrl": "https://api.crossref.org/works/10.1038/s41699-026-00751-9",
+      "published": {
+        "date-parts": [
+          [
+            2026,
+            12,
+            30
+          ]
+        ]
+      },
+      "publishedOnline": {
+        "date-parts": [
+          [
+            2026,
+            12,
+            30
+          ]
+        ]
+      },
+      "publishedPrint": null,
+      "metadataVerifiedOn": "2026-12-31",
+      "normalizedPages": "",
+      "normalizedArticleNumber": "180",
+      "normalizedPublicationUrl": "https://link.springer.com/article/10.1038/s41699-026-00751-9",
+      "journalReference": "npj 2D Materials and Applications 10, Article 180 (2026)",
+      "auditNote": "The article in press appeared on 6 November. The publisher released the final version on 30 December 2026 in volume 10, article 180."
+    },
+    {
+      "doi": "10.1088/0256-307X/44/1/010701",
+      "title": "Interlayer Sliding Induced Thermal Conductance Oscillation in Van Der Waals Contact Graphene/h-BN Heterostructures",
+      "journal": "Chinese Physics Letters",
+      "volume": "44",
+      "issue": "1",
+      "pages": "",
+      "articleNumber": "010701",
+      "publisher": "IOP Publishing",
+      "publicationUrl": "https://iopscience.iop.org/article/10.1088/0256-307X/44/1/010701",
+      "crossrefUrl": "https://api.crossref.org/works/10.1088/0256-307X/44/1/010701",
+      "published": {
+        "date-parts": [
+          [
+            2026,
+            12,
+            14
+          ]
+        ]
+      },
+      "publishedOnline": {
+        "date-parts": [
+          [
+            2026,
+            12,
+            14
+          ]
+        ]
+      },
+      "publishedPrint": {
+        "date-parts": [
+          [
+            2027,
+            1,
+            1
+          ]
+        ]
+      },
+      "metadataVerifiedOn": "2026-12-31",
+      "normalizedPages": "",
+      "normalizedArticleNumber": "010701",
+      "normalizedPublicationUrl": "https://iopscience.iop.org/article/10.1088/0256-307X/44/1/010701",
+      "journalReference": "Chinese Physics Letters 44(1), Article 010701 (2027)",
+      "auditNote": "Published online on 14 December 2026 in the January 2027 issue. Use 2027 in citations."
+    },
+    {
+      "doi": "10.1016/j.mtphys.2026.102310",
+      "title": "Vacancy-induced carrier rebalancing and phonon filtering in metallic θ-TaN",
+      "journal": "Materials Today Physics",
+      "volume": "69",
+      "issue": "",
+      "pages": "",
+      "articleNumber": "102310",
+      "publisher": "Elsevier BV",
+      "publicationUrl": "https://www.sciencedirect.com/science/article/pii/S2542529326003019",
+      "crossrefUrl": "https://api.crossref.org/works/10.1016/j.mtphys.2026.102310",
+      "published": {
+        "date-parts": [
+          [
+            2026,
+            12
+          ]
+        ]
+      },
+      "publishedOnline": null,
+      "publishedPrint": {
+        "date-parts": [
+          [
+            2026,
+            12
+          ]
+        ]
+      },
+      "metadataVerifiedOn": "2026-12-31",
+      "normalizedPages": "",
+      "normalizedArticleNumber": "102310",
+      "normalizedPublicationUrl": "https://www.sciencedirect.com/science/article/pii/S2542529326003019",
+      "journalReference": "Materials Today Physics 69, Article 102310 (2026)",
+      "auditNote": "Published in the December 2026 issue. The exact online publication date is unconfirmed."
+    },
     {
       "doi": "10.1021/acs.nanolett.6c03959",
       "title": "Nonlocal Electrostatic\nOrigin of Schottky-Barrier\nVariability in 2D Contacts",

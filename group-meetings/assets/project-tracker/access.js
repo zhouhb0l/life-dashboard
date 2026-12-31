@@ -32,6 +32,13 @@
     document.body.classList.remove('tracker-locked');
     focusSoon(function () {
       if (workspace.hidden) return;
+      const section = ['#publications-section', '#drafting', '#timeline-section', '#focus-section'].includes(location.hash)
+        ? document.getElementById(location.hash.slice(1)) : null;
+      if (section) {
+        section.focus({ preventScroll: true });
+        section.scrollIntoView({ block: 'start' });
+        return;
+      }
       const target = document.getElementById('new-project') || document.getElementById('page-title');
       if (!target) return;
       if (target.id === 'page-title') target.setAttribute('tabindex', '-1');

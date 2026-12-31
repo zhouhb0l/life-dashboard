@@ -124,7 +124,8 @@
     return {
       ...bundled,
       ...local,
-      summary: local.summary?.trim() ? local.summary : bundled.summary,
+      // Refresh a previous default headline while preserving personal edits.
+      summary: local.summary?.trim() && local.summary !== bundled.priorSummary ? local.summary : bundled.summary,
       plans: local.plans?.length ? local.plans : bundled.plans,
       thoughts: local.thoughts?.trim() ? local.thoughts : bundled.thoughts,
       done: [...new Set([...(local.done || []), ...(bundled.done || [])])]

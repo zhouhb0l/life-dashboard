@@ -4,6 +4,15 @@ const AS_OF = '2026-10-30';
 const event = (type, date, id = `${type}-${date}`) => ({ id, type, date });
 const paper = events => ({ id: 'p', title: 'Test paper', focus: false, notes: '', events });
 
+const onlineFirst = { ...paper([event('published', AS_OF)]), publicationYear: 2027 };
+assert.equal(M.validateProject(onlineFirst, {today: AS_OF}).valid, true);
+assert.equal(M.validateProject({...onlineFirst, events: []}, {today: AS_OF}).valid, false);
+assert.equal(M.validateProject({...onlineFirst, publicationYear: 2028}, {today: AS_OF}).valid, false);
+const monthOnly = { ...paper([]), publicationYear: 2026, issueMonth: '09' };
+assert.equal(M.validateProject(monthOnly, {today: AS_OF}).value.issueMonth, '09');
+assert.equal(M.validateProject({...monthOnly, issueMonth:'13'}, {today: AS_OF}).valid, false);
+assert.deepEqual(M.sortProjects([monthOnly, onlineFirst, paper([event('published','2026-07-20')])], AS_OF).slice(0,2), [onlineFirst, monthOnly]);
+
 assert.equal(M.daysBetween('2024-02-28', '2024-03-01'), 2, 'leap day is counted');
 assert.equal(M.daysBetween('2026-03-08', '2026-03-09'), 1, 'calendar dates do not depend on DST');
 assert.ok(Number.isNaN(M.dateToDay('2026-02-29')));
