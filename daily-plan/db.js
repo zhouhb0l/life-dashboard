@@ -109,12 +109,57 @@
     return Boolean(state && Array.isArray(state.days) && Array.isArray(state.projects));
   }
 
-  function mergeById(currentItems, defaultItems) {
-    const currentMap = new Map(currentItems.map((item) => [item.id, item]));
-    const merged = defaultItems.map((item) => ({ ...currentMap.get(item.id), ...clone(item) }));
-    const defaultIds = new Set(defaultItems.map((item) => item.id));
-    const extraItems = currentItems.filter((item) => !defaultIds.has(item.id));
-    return [...merged, ...extraItems];
+  function mergeRecords(current, bundled, field, combine) {
+    const remaining = new Map(current.map((item) => [item[field], item]));
+    const merged = clone(bundled).map((item) => {
+      const local = remaining.get(item[field]);
+      if (!local) return item;
+      remaining.delete(item[field]);
+      return combine(local, item);
+    });
+    return [...merged, ...remaining.values()];
+  }
+
+  function mergeDay(local, bundled) {
+    return {
+      ...bundled,
+      ...local,
+      summary: local.summary?.trim() ? local.summary : bundled.summary,
+      plans: local.plans?.length ? local.plans : bundled.plans,
+      thoughts: local.thoughts?.trim() ? local.thoughts : bundled.thoughts,
+      done: [...new Set([...(local.done || []), ...(bundled.done || [])])]
+    };
+  }
+
+  function mergeProject(local, bundled) {
+    const project = { ...local, ...bundled, finishDate: bundled.finishDate || "" };
+    const key = (entry) => JSON.stringify([entry.date, entry.percent, entry.note]);
+    const history = new Map();
+    let latest = bundled.finishDate || bundled.startDate || "";
+    for (const entry of bundled.log || []) {
+      history.set(key(entry), entry);
+      if (entry.date > latest) latest = entry.date;
+    }
+
+    // Older bundled estimates must not replace a new stage. A later manual
+    // update (including one on the same day) still controls the status.
+    for (const entry of local.log || []) {
+      const id = key(entry);
+      if (history.has(id)) continue;
+      history.set(id, entry);
+      for (const field of ["category", "importance", "urgency"]) {
+        if (local[field]) project[field] = local[field];
+      }
+      if (entry.date >= latest && Number.isFinite(entry.percent)) {
+        latest = entry.date;
+        project.progress = entry.percent;
+        project.finishDate = entry.percent === 100 ? local.finishDate || entry.date : "";
+        project.stage = local.stage || "";
+        if (project.overview) project.overview = local.overview || "";
+      }
+    }
+    project.log = [...history.values()].sort((a, b) => a.date.localeCompare(b.date));
+    return project;
   }
 
   function upgradeState(currentState, defaultData) {
@@ -126,8 +171,8 @@
     return {
       ...currentState,
       dataVersion: defaultVersion,
-      days: mergeById(currentState.days, defaultData.days),
-      projects: mergeById(currentState.projects, defaultData.projects)
+      days: mergeRecords(currentState.days, defaultData.days, "date", mergeDay),
+      projects: mergeRecords(currentState.projects, defaultData.projects, "id", mergeProject)
     };
   }
 

@@ -598,6 +598,7 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="history.css">
 </head>
 <body class="locked">
   <section class="vault" aria-label="Daily plan unlock">
@@ -623,7 +624,7 @@
     <header class="topbar">
       <div>
         <h1>Daily Plan</h1>
-        <p>Daily links open a full page for that day. Project links open a full page with the progress history, start date, progress records, and finish date when complete. Everything is stored as encrypted browser data.</p>
+        <p id="journalInfo">Select a day or project to see its history. Your edits stay encrypted on this device.</p>
       </div>
       <div class="top-actions">
         <div class="date-pill" id="todayStamp"></div>
@@ -636,10 +637,14 @@
         <div class="panel-head">
           <div>
             <h2>Daily Journal</h2>
-            <p class="hint">Arranged by week. Open a day to see plans, completed work, thoughts, and linked project progress.</p>
+            <p class="hint">Find a date or search the journal, including project notes.</p>
           </div>
           <div class="toolbar">
             <button class="btn primary" id="addTodayButton" type="button">Add Today</button>
+          </div>
+          <div class="history-filters">
+            <select id="month" aria-label="Journal month"><option value="">All months</option></select>
+            <input type="search" id="daySearch" placeholder="Search the journal" aria-label="Search the journal">
           </div>
         </div>
         <div class="weeks" id="weeks"></div>
@@ -649,10 +654,18 @@
         <div class="panel-head">
           <div>
             <h2>Project Progress</h2>
-            <p class="hint">Overall percentage first. Open any project for its dated progress log.</p>
+            <p class="hint">Open a project for its dated milestones. Select a date to return to that day.</p>
           </div>
           <div class="toolbar">
             <button class="btn primary" id="newProjectButton" type="button">New Project</button>
+          </div>
+          <div class="history-filters">
+            <select id="projectFilter" aria-label="Project status">
+              <option value="">All projects</option>
+              <option value="active">Open</option>
+              <option value="done">Completed</option>
+            </select>
+            <input type="search" id="projectSearch" placeholder="Search projects" aria-label="Search projects">
           </div>
         </div>
         <div class="projects" id="projects"></div>
@@ -756,9 +769,10 @@
     </section>
   </main>
 
-  <script src="encrypted-data.js"></script>
+  <script src="encrypted-data.js?v=24"></script>
   <script src="crypto.js"></script>
-  <script src="db.js"></script>
+  <script src="db.js?v=24"></script>
+  <script src="history.js"></script>
   <script>
     const todayIso = toIsoDate(new Date());
     const REMEMBERED_PASSPHRASE_KEY = "daily-plan.remembered-passphrase.v1";
@@ -810,7 +824,19 @@
       year: "numeric"
     }).format(new Date());
 
+    const month = document.getElementById("month");
+    const daySearch = document.getElementById("daySearch");
+    const projectFilter = document.getElementById("projectFilter");
+    const projectSearch = document.getElementById("projectSearch");
+    const journalInfo = document.getElementById("journalInfo");
+    month.addEventListener("change", renderWeeks);
+    daySearch.addEventListener("input", renderWeeks);
+    projectFilter.addEventListener("change", renderProjects);
+    projectSearch.addEventListener("input", renderProjects);
+
     els.addTodayButton.addEventListener("click", () => {
+      month.value = daySearch.value = "";
+      els.weeks.scrollTop = 0;
       const existing = state.days.find((day) => day.date === todayIso);
       if (existing) {
         selectItem("day", existing.id);
@@ -844,6 +870,7 @@
         progress: 0,
         log: [{ date: todayIso, percent: 0, note: "Project started." }]
       };
+      projectFilter.value = projectSearch.value = "";
       state.projects.push(project);
       saveState();
       selectItem("project", project.id);
@@ -873,12 +900,16 @@
     els.saveProgressButton.addEventListener("click", () => {
       const project = state.projects.find((item) => item.id === els.projectSelect.value);
       if (!project) return;
-      const percent = clamp(Number(els.progressValue.value), 0, 100);
+      const percent = els.progressValue.value === "" ? null : clamp(Number(els.progressValue.value), 0, 100);
       const date = els.progressDate.value || todayIso;
       const note = els.progressNote.value.trim() || "Progress updated.";
       project.category = els.projectCategory.value;
       project.importance = els.projectImportance.value;
       project.urgency = els.projectUrgency.value;
+      if (percent !== null || project.progress != null) {
+        project.stage = "";
+        project.overview = "";
+      }
       project.progress = percent;
       if (percent >= 100 && !project.finishDate) project.finishDate = date;
       if (percent < 100) project.finishDate = "";
@@ -896,6 +927,8 @@
       project.category = els.projectCategory.value;
       project.importance = els.projectImportance.value;
       project.urgency = els.projectUrgency.value;
+      project.stage = "";
+      project.overview = "";
       project.progress = 100;
       project.finishDate = date;
       project.log.push({ date, percent: 100, note: els.progressNote.value.trim() || "Project finished." });
@@ -975,6 +1008,9 @@
       els.projects.innerHTML = "";
       els.detail.innerHTML = "";
       els.projectSelect.innerHTML = "";
+      month.replaceChildren();
+      journalInfo.textContent = "";
+      projectFilter.value = projectSearch.value = daySearch.value = els.progressNote.value = "";
       els.daySummary.value = "";
       els.dayPlans.value = "";
       els.dayDone.value = "";
@@ -1068,6 +1104,16 @@
     function render() {
       state.days.sort((a, b) => b.date.localeCompare(a.date));
       state.projects.sort(compareProjects);
+      const selectedMonth = month.value;
+      month.replaceChildren(new Option("All months", ""), new Option("Missing records", "gaps"));
+      for (const ym of new Set(state.days.map(day => day.date.slice(0, 7)))) {
+        month.add(new Option(formatDate(ym + "-01", { month:"long", year:"numeric" }), ym));
+      }
+      month.value = selectedMonth;
+      const end = state.days[0]?.date;
+      const count = state.projects.filter(isCompletedProject).length;
+      journalInfo.textContent = (end ? "Through " + formatDate(end) + " · " : "") +
+        (state.projects.length - count) + " open projects · " + count + " completed";
       renderWeeks();
       renderProjects();
       renderProjectOptions();
@@ -1076,10 +1122,20 @@
     }
 
     function renderWeeks() {
-      const groups = groupByWeek(state.days);
+      const query = daySearch.value.trim().toLowerCase();
+      const matched = new Set();
+      if (query) for (const project of state.projects) {
+        for (const item of project.log) {
+          if ((project.name + " " + item.note).toLowerCase().includes(query)) matched.add(item.date);
+        }
+      }
+      const days = state.days.filter(day =>
+        (month.value === "gaps" ? day.reconstructed && !day.done.length : day.date.startsWith(month.value)) &&
+        (!query || matched.has(day.date) || [day.date, day.summary, day.thoughts, ...day.done, ...day.plans].join(" ").toLowerCase().includes(query)));
+      const groups = groupByWeek(days);
       els.weeks.innerHTML = "";
-      if (!state.days.length) {
-        els.weeks.innerHTML = '<div class="detail-empty">No daily entries yet.</div>';
+      if (!days.length) {
+        els.weeks.innerHTML = '<div class="detail-empty">No entries match this month and search.</div>';
         return;
       }
       groups.forEach((group) => {
@@ -1091,6 +1147,7 @@
         group.days.forEach((day) => {
           const link = document.createElement("a");
           link.className = `day-link ${selectedType === "day" && selectedId === day.id ? "active" : ""}`;
+          if (!day.done.length && day.reconstructed) link.classList.add("gap");
           link.href = `detail.html#day:${day.id}`;
           link.innerHTML = `
             <span class="date-block">
@@ -1098,7 +1155,7 @@
               <span>${formatDate(day.date, { weekday: "long" })}</span>
             </span>
             <span class="summary">${escapeHtml(day.summary || "Daily entry")}</span>
-            <span class="count-chip">${day.done.length} done</span>
+            <span class="count-chip">${day.done.length ? day.done.length + (day.done.length === 1 ? " entry" : " entries") : day.reconstructed ? "Gap" : "Open"}</span>
           `;
           list.appendChild(link);
         });
@@ -1109,11 +1166,12 @@
 
     function renderProjects() {
       els.projects.innerHTML = "";
-      const activeProjects = state.projects.filter((project) => !isCompletedProject(project));
-      const completedProjects = state.projects.filter(isCompletedProject);
-
-      if (!activeProjects.length) {
-        els.projects.innerHTML = '<div class="detail-empty">No active projects. Completed projects are in the archive below.</div>';
+      const query = projectSearch.value.trim().toLowerCase();
+      const matches = state.projects.filter(p => [p.name, p.stage, p.category, p.overview, ...p.log.map(i => i.note)].join(" ").toLowerCase().includes(query));
+      const activeProjects = projectFilter.value === "done" ? [] : matches.filter(p => !isCompletedProject(p));
+      const completedProjects = projectFilter.value === "active" ? [] : matches.filter(isCompletedProject);
+      if (!activeProjects.length && !completedProjects.length) {
+        els.projects.innerHTML = '<div class="detail-empty">No projects match this filter.</div>';
       }
 
       activeProjects.forEach((project) => {
@@ -1123,6 +1181,7 @@
       if (completedProjects.length) {
         const archive = document.createElement("details");
         archive.className = "archive";
+        archive.open = !!query || projectFilter.value === "done";
         archive.innerHTML = `<summary>Completed Archive (${completedProjects.length})</summary>`;
         const archiveList = document.createElement("div");
         archiveList.className = "archive-list";
@@ -1145,11 +1204,11 @@
                 <strong>${escapeHtml(project.name)}</strong>
                 ${categoryLabelHtml(project)}
               </span>
-              <span class="meta">Started ${formatDate(project.startDate)}${project.finishDate ? ` - Finished ${formatDate(project.finishDate)}` : ""}</span>
+              <span class="meta">${project.finishDate ? "Finished " + formatDate(project.finishDate) : "Updated " + formatDate(project.log.map(entry => entry.date).sort().at(-1) || project.startDate)}</span>
             </span>
-            <span class="percent">${project.progress}%</span>
+            <span class="stage">${progressLabel(project)}</span>
           </span>
-          <span class="bar" style="--value:${project.progress}%"><span></span></span>
+          ${progressBar(project)}
         `;
         return link;
     }
@@ -1178,70 +1237,11 @@
           els.detail.innerHTML = '<div class="detail-empty">No project selected.</div>';
           return;
         }
-        els.detail.innerHTML = `
-          <div class="detail-top">
-            <div>
-              <h2>${escapeHtml(project.name)}</h2>
-              <p class="hint">Project progress history by date.</p>
-            </div>
-            <div class="percent">${project.progress}%</div>
-          </div>
-          <div class="bar" style="--value:${project.progress}%"><span></span></div>
-          <div class="info-grid">
-            <div class="info"><span>Start Date</span><strong>${formatDate(project.startDate)}</strong></div>
-            <div class="info"><span>Current Progress</span><strong>${project.progress}%</strong></div>
-            <div class="info"><span>Records</span><strong>${project.log.length}</strong></div>
-            <div class="info"><span>Finished Date</span><strong>${project.finishDate ? formatDate(project.finishDate) : "Not finished"}</strong></div>
-          </div>
-          <div class="note-block">
-            <h3>Progress Data</h3>
-            <ul class="timeline">
-              ${project.log.slice().sort((a, b) => b.date.localeCompare(a.date)).map((item) => `
-                <li><strong>${formatDate(item.date)}</strong> - ${item.percent}%<br>${escapeHtml(item.note)}</li>
-              `).join("")}
-            </ul>
-          </div>
-        `;
+        els.detail.innerHTML = projectHistory(project, state.days);
         return;
       }
-
-      const day = state.days.find((item) => item.id === selectedId) || state.days[0];
-      if (!day) {
-        els.detail.innerHTML = '<div class="detail-empty">No day selected.</div>';
-        return;
-      }
-      const dayLogs = state.projects
-        .flatMap((project) => project.log
-          .filter((entry) => entry.date === day.date)
-          .map((entry) => ({ project: project.name, ...entry })));
-
-      els.detail.innerHTML = `
-        <div class="detail-top">
-          <div>
-            <h2>${formatDate(day.date, { weekday: "long", month: "long", day: "2-digit", year: "numeric" })}</h2>
-            <p class="hint">${escapeHtml(day.summary || "Daily entry")}</p>
-          </div>
-          <span class="count-chip">${day.done.length} done</span>
-        </div>
-        <div class="columns">
-          <div class="note-block">
-            <h3>Detailed Plans</h3>
-            ${listHtml(day.plans)}
-          </div>
-          <div class="note-block">
-            <h3>What I Did</h3>
-            ${listHtml(day.done)}
-          </div>
-          <div class="note-block">
-            <h3>Thoughts</h3>
-            <p class="summary">${escapeHtml(day.thoughts || "No thoughts written yet.")}</p>
-          </div>
-        </div>
-        <div class="note-block">
-          <h3>Project Progress On This Day</h3>
-          ${dayLogs.length ? `<ul class="timeline">${dayLogs.map((item) => `<li><strong>${escapeHtml(item.project)}</strong> - ${item.percent}%<br>${escapeHtml(item.note)}</li>`).join("")}</ul>` : '<p class="summary">No project progress has been recorded for this date.</p>'}
-        </div>
-      `;
+      const day = state.days.find(item => item.id === selectedId) || state.days[0];
+      if (day) els.detail.innerHTML = journalHistory(day, state.days, state.projects);
     }
 
     function fillEditor() {

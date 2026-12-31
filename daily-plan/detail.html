@@ -357,6 +357,7 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="history.css">
 </head>
 <body class="locked">
   <section class="vault" aria-label="Daily plan unlock">
@@ -386,9 +387,10 @@
     <section class="panel" id="detail"></section>
   </main>
 
-  <script src="encrypted-data.js"></script>
+  <script src="encrypted-data.js?v=24"></script>
   <script src="crypto.js"></script>
-  <script src="db.js"></script>
+  <script src="db.js?v=24"></script>
+  <script src="history.js"></script>
   <script>
     const REMEMBERED_PASSPHRASE_KEY = "daily-plan.remembered-passphrase.v1";
 
@@ -530,33 +532,7 @@
 
       document.title = `${project.name} - Daily Plan`;
       pageTitle.textContent = "Project Progress";
-      detail.innerHTML = `
-        <div class="detail-top">
-          <div>
-            <div class="title-line">
-              <h2>${escapeHtml(project.name)}</h2>
-              ${categoryLabelHtml(project)}
-            </div>
-            <p class="hint">Project progress history by date.</p>
-          </div>
-          <div class="percent">${project.progress}%</div>
-        </div>
-        <div class="bar" style="--value:${project.progress}%"><span></span></div>
-        <div class="info-grid">
-          <div class="info"><span>Start Date</span><strong>${formatDate(project.startDate)}</strong></div>
-          <div class="info"><span>Current Progress</span><strong>${project.progress}%</strong></div>
-          <div class="info"><span>Records</span><strong>${project.log.length}</strong></div>
-          <div class="info"><span>Finished Date</span><strong>${project.finishDate ? formatDate(project.finishDate) : "Not finished"}</strong></div>
-        </div>
-        <div class="block">
-          <h3>Progress Data</h3>
-          <ul class="timeline">
-            ${project.log.slice().sort((a, b) => b.date.localeCompare(a.date)).map((item) => `
-              <li><strong>${formatDate(item.date)}</strong> - ${item.percent}%<br>${escapeHtml(item.note)}</li>
-            `).join("")}
-          </ul>
-        </div>
-      `;
+      detail.innerHTML = projectHistory(project, state.days);
     }
 
     function renderDay(id) {
@@ -567,40 +543,16 @@
         return;
       }
 
-      const dayLogs = state.projects
-        .flatMap((project) => project.log
-          .filter((entry) => entry.date === day.date)
-          .map((entry) => ({ project: project.name, projectId: project.id, ...entry })));
-
-      document.title = `${formatDate(day.date)} - Daily Plan`;
+      document.title = formatDate(day.date) + " - Daily Plan";
       pageTitle.textContent = "Daily Detail";
-      detail.innerHTML = `
-        <div class="detail-top">
-          <div>
-            <h2>${formatDate(day.date, { weekday: "long", month: "long", day: "2-digit", year: "numeric" })}</h2>
-            <p class="hint">${escapeHtml(day.summary || "Daily entry")}</p>
-          </div>
-        </div>
-        <div class="columns">
-          <div class="block">
-            <h3>Detailed Plans</h3>
-            ${listHtml(day.plans)}
-          </div>
-          <div class="block">
-            <h3>What I Did</h3>
-            ${listHtml(day.done)}
-          </div>
-          <div class="block">
-            <h3>Thoughts</h3>
-            <p class="summary">${escapeHtml(day.thoughts || "No thoughts written yet.")}</p>
-          </div>
-        </div>
-        <div class="block">
-          <h3>Project Progress On This Day</h3>
-          ${dayLogs.length ? `<ul class="timeline">${dayLogs.map((item) => `<li><a class="project-link" href="detail.html#project:${item.projectId}">${escapeHtml(item.project)}</a> - ${item.percent}%<br>${escapeHtml(item.note)}</li>`).join("")}</ul>` : '<p class="summary">No project progress has been recorded for this date.</p>'}
-        </div>
-      `;
+      detail.innerHTML = journalHistory(day, state.days, state.projects);
     }
+
+    window.addEventListener("hashchange", () => {
+      if (!currentPassphrase) return;
+      renderRoute();
+      window.scrollTo(0, 0);
+    });
 
     function formatDate(dateString, options = { month: "short", day: "2-digit", year: "numeric" }) {
       return new Intl.DateTimeFormat("en-GB", options).format(parseIso(dateString));
