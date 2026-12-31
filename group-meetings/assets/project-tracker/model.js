@@ -527,6 +527,20 @@
       submissionState, records: sortEvents(records), events: sortEvents(events)
     } };
   }
+  // Compare only normalized project records. This change detector lets a seed
+  // update retire untouched drafts without discarding edits stored on a device.
+  function draftChecksum(project) {
+    const text = JSON.stringify(project);
+    let hash = 2166136261;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+    return (hash >>> 0).toString(16);
+  }
+  function isRetiredDraft(project, retired) {
+    return Object.hasOwn(retired, project.id) && project.authorship === 'unknown'
+      && !project.authors.length && !project.events.length && project.submissionState === 'not_submitted'
+      && retired[project.id] === draftChecksum(project);
+  }
+
   function validateBackup(input, options = {}) {
     const errors = [];
     let source = input;
@@ -572,5 +586,6 @@
   ];
   return { MILESTONES, PHASES, DEMO_PROJECTS, today, dateToDay, dayToDate, daysBetween, createId, sortEvents, sortProjects, journeyMilestones,
     timelineBounds, segments, displaySegments, summarize, parseTimeline, validateProject, validateBackup,
+    draftChecksum, isRetiredDraft,
     journalReference, formatReference, publicationLink };
 });

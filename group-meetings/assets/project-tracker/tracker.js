@@ -114,6 +114,11 @@
     const checked=M.validateBackup(window.PAPER_TRACKER_SEED,{today});
     if(!checked.valid){notify('Project file data needs attention: '+checked.errors[0]);return;}
     const byId=new Map(workspace.projects.map(project=>[project.id,project]));
+    const retired = window.PAPER_TRACKER_RETIRED_DRAFTS || {};
+    for (const project of workspace.projects) {
+      if (M.isRetiredDraft(project, retired)) byId.delete(project.id);
+    }
+    const removed = workspace.projects.length - byId.size;
     let added=0;const conflicts=[];
     for(const source of checked.value.projects){
       const existing=byId.get(source.id)||(source.doi?[...byId.values()].find(project=>doiKey(project.doi)===doiKey(source.doi)):null);
@@ -170,6 +175,7 @@
     remember();workspace=next.value;const saved=save();
     if(saved&&!conflicts.length){try{localStorage.setItem(KEY+'.source-revision',revision);localStorage.setItem(KEY+'.current-source-revision',currentRevision);}catch(_){}}
     if(conflicts.length)notify(`Conflicting imported records need review for: ${conflicts.join(', ')}. Existing history was kept.`);
+    else if(removed)notify(`Removed ${removed} unedited drafts. Your local edits are intact.`);
     else if(added)notify(`${added} projects added. Your local notes and milestones are saved.`);
   }
 

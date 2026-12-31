@@ -4,6 +4,15 @@ const AS_OF = '2026-10-30';
 const event = (type, date, id = `${type}-${date}`) => ({ id, type, date });
 const paper = events => ({ id: 'p', title: 'Test paper', focus: false, notes: '', events });
 
+const untouched = M.validateProject({...paper([]), submissionState:'not_submitted'}, {today:AS_OF}).value;
+const retired = {p:M.draftChecksum(untouched)};
+assert.equal(M.isRetiredDraft(untouched, retired), true);
+assert.equal(M.isRetiredDraft(untouched, {}), false);
+for (const edit of [{id:'other'}, {notes:'Keep this'}, {title:'Changed'}, {focus:true},
+  {authorship:'first'}, {authors:['A. Author']}, {events:[event('first_draft',AS_OF)]}]) {
+  assert.equal(M.isRetiredDraft({...untouched,...edit}, retired), false);
+}
+
 const onlineFirst = { ...paper([event('published', AS_OF)]), publicationYear: 2027 };
 assert.equal(M.validateProject(onlineFirst, {today: AS_OF}).valid, true);
 assert.equal(M.validateProject({...onlineFirst, events: []}, {today: AS_OF}).valid, false);
